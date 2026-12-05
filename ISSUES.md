@@ -15,7 +15,9 @@ Status words: **open** (not reported), **reported** (told the publisher; say who
 Eric asked on 2026-11-04 that it be recorded here, and on the same day that a note to the City be drafted. The email,
 "Structure-distance layer: NEAR_DIST reads about 27% high (Web Mercator)", carried I3 as a second item and
 the evidence below. 2026-11-06: the City replied that staff will correct the layer. Not yet corrected (layer still
-last edited 2023-09-13 on 2026-11-06).
+last edited 2023-09-13 on 2026-11-06). Rechecked without signing in on 2026-12-05: both copies still last edited
+2023-09-13, with 7,706 features and the same `NEAR_DIST` field, and no corrected copy under another name in the City's
+service list.
 
 **The layer.** City of Berkeley ArcGIS Online, `Distance_between_structures_in_Fire_Zones_2_and_3_WFL1`, layer 3
 "Distance Between Structures" (the same 7,706 features are in `Structure_Distance_in_Berkeley_Fire_Zones_2_and_3_WFL1`,
@@ -131,11 +133,11 @@ was written 2026-11-04 as an email in Eric's drafts (see Status), with evidence 
 
 ## I2. A public City layer lists household-level home-hardening requests
 
-**Status:** reported 2026-11-04: Eric emailed it as a separate note, acknowledged. Found 2026-11-03 (Claude Code, Phase 3 design note, PR #48).
+**Status:** fixed by publisher 2026-11-06. Reported 2026-11-04: Eric emailed it as a separate note, acknowledged. Found 2026-11-03 (Claude Code, Phase 3 design note, PR #48).
 Subject: "Public layer home_hardening_csv_test may expose household
 records". **Fixed 2026-11-06:** the City changed the layer's sharing. Checked without signing in on 2026-11-06:
 the layer and its count query return "Token Required", and it is gone from the public service list and ArcGIS Online
-search. No records were requested.
+search. No records were requested. Rechecked 2026-12-05: the layer still returns "Token Required".
 
 **The layer.** City of Berkeley ArcGIS Online, `home_hardening_csv_test`, layer 0: 390 points, last edited 2026-05-08.
 Its field names include `property_address`, `own_rent`, `inspector_name`, `date_submitted`, `status` and requested vent
@@ -153,6 +155,11 @@ any record.
 ## I3. The City's fire-zone layers show the 2013 zones, and the new zones' area fields read high
 
 **Status:** reported 2026-11-04, as the second item in the I1 email (acknowledged). Found 2026-11-04 (Claude Code).
+Rechecked without signing in on 2026-12-05: not corrected. `FireZones_WFL1` is still last edited 2024-09-19 and
+`grizz_pano_mitigation` 2026-03-13, with `area_acre` still 136.2 for its first polygon. The recheck found a layer the
+list below missed: `Zone_4`, layer "Grizzly_Peak_Mitigation" (fields `OBJECTID`, `Shape__Area` and `Shape__Length`
+only; data last edited 2025-04-22). It predates the email, and its outline has not been compared with
+`grizz_pano_mitigation`.
 
 **What is wrong.**
 - *Stale map.* The 2025 Fire Code (Special Item 02, Council 2025-04-15, Attachment 1) renamed Fire Zones 1–3
