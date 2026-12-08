@@ -79,6 +79,7 @@ const PACE_LEAD = {
   low: 'Slower is a fire that spreads at half the speed of the 1923 pace. In a 32 mph wind three quarters of its spot-fire embers land within about 150 m of it, and none beyond about 300 m.',
   central: '1923 pace spreads about as fast as the City\'s present-day repeat of the 1923 Berkeley fire, faster in a stronger wind and slower in a weaker one. In a 32 mph wind three quarters of its spot-fire embers land within about 400 m of it, and none beyond about 800 m.',
   high: '1991 pace runs about 3.4 times as far as the 1923 pace in its first hour, like the 1991 Oakland Hills fire: 2.3 km downwind against 670 m on the east-wind fire. Then it spreads at the 1923 pace. Its embers land as the 1923 pace\'s do.',
+  camp: 'Camp Fire pace crosses the hills as fast as the 2018 Camp Fire and the 2017 Tubbs Fire ran in their first hour, about 4 km an hour, twice the 1991 pace. On the east-wind fire it is 3.0 km downwind after an hour, against 2.3 km at the 1991 pace, because the flats slow it. Then it spreads at the 1923 pace.',
 };
 // The earthquake fire's leads (QUAKE_PACES in js/guided-data.js): its medium pace is fitted to the USGS HayWired scenario.
 const QUAKE_PACE_LEAD = {
@@ -95,7 +96,11 @@ export function guidedUI(ctx) {
   const { data, map, state, $, esc, fmt, FIRES, PRESETS, mit, spread, MEASURES, badge } = ctx;
   const stripTags = t => String(t ?? '').replace(/<[^>]*>/g, '');
   const savedPace = ctx.store.get('bhe-pace');
-  const g = state.g = { more: {}, screen: 'map', chip: 'fire', applied: [], picked: [], sort: 'benefit', live: null, sel: null, follow: true, anim: null, followSim: null, followT: -Infinity, pace: PACES.some(p => p.sev === savedPace) ? savedPace : DEFAULT_PACE };
+  const g = state.g = { more: {}, screen: 'map', chip: 'fire', applied: [], picked: [], sort: 'benefit', live: null, sel: null, follow: true, anim: null, followSim: null, followT: -Infinity, paceChoice: PACES.some(p => p.sev === savedPace) ? savedPace : DEFAULT_PACE };
+  // g.pace is the pace in use on the current fire: the person's choice where the fire offers it, else its default. The
+  // Camp Fire pace has no earthquake runs (FP13), so picking it and then the earthquake fire runs HayWired pace, and
+  // returning to a wildfire brings the Camp Fire pace back.
+  Object.defineProperty(g, 'pace', { get: () => paceOf(g.paceChoice, state.fire).sev, set: v => { g.paceChoice = v; } });
   const pace = () => paceOf(g.pace, state.fire), paceName = () => pace().label, paces = () => pacesFor(state.fire);
   const runsN = () => mit()?.meta.seeds.length || 5; // runs at one pace
   let G = null;
@@ -131,7 +136,8 @@ export function guidedUI(ctx) {
   // Fire pace (GV21): three buttons on the fire line and one ⓘ that explains the chosen pace.
   const paceBox = $('g-pace');
   // The earthquake fire has its own pace names (js/guided-data.js QUAKE_PACES), so the buttons follow the fire.
-  const paceButtons = () => { paceBox.innerHTML = `<span class="g-pace-l" id="g-pace-l">Fire pace:</span><span class="seg" role="group" aria-labelledby="g-pace-l">${paces().map(p => `<button data-pace="${p.sev}">${p.label}</button>`).join('')}</span><button class="linkish g-pace-x" data-pace-explain aria-label="Explain this fire pace">ⓘ</button>`; };
+  // On a phone the trailing "pace" is hidden (css/style.css .g-pace-w) so four buttons fit beside the label; aria-label keeps the full name.
+  const paceButtons = () => { paceBox.innerHTML = `<span class="g-pace-l" id="g-pace-l">Fire pace:</span><span class="seg" role="group" aria-labelledby="g-pace-l">${paces().map(p => `<button data-pace="${p.sev}" aria-label="${p.label}">${p.label.replace(/ pace$/, '<span class="g-pace-w"> pace</span>')}</button>`).join('')}</span><button class="linkish g-pace-x" data-pace-explain aria-label="Explain this fire pace">ⓘ</button>`; };
   paceButtons();
   paceBox.addEventListener('click', e => {
     const b = e.target.closest('[data-pace]'); if (b) return setPace(b.dataset.pace);
@@ -144,7 +150,7 @@ export function guidedUI(ctx) {
     cancelLive(); g.sel = null; map.selected = null;
     setup(); startLive(); frameStart(); show(g.screen);
   }
-  // Each pace's Explain this; the other two paces are one tap away inside the pop-up.
+  // Each pace's Explain this; the other paces are one tap away inside the pop-up.
   function explainPace(sev) {
     const p = paceOf(sev, state.fire);
     pop(`<div class="gx"><h2>Fire pace: ${p.label}</h2><p>${p.explain}</p>
@@ -632,7 +638,7 @@ export function guidedUI(ctx) {
     const f = model().baseFigure(state.fire, 'ember', g.pace);
     pop(`<div class="gx"><h2>West-wind fires in the record</h2>
       <h3>The record</h3><p>${badge('sourced')} The Hills Emergency Forum's list of major fires in the Oakland–Berkeley hills counts 15 since the first documented in 1923; 6 burned in a west wind (1929, 1937, 1940, 1955, 1968, 1990), and together they destroyed 4 homes, all in the 1937 Broadway Terrace fire. The 8 fires in a dry east (Diablo) wind destroyed 584 homes in 1923 and 3,354 in 1991. Source: Hills Emergency Forum, "Fires in the Oakland - Berkeley Hills", rev. 02/28/05, p. 1 (SOURCE_NOTES FF8, FF23).</p>
-      <h3>The model</h3><p>${badge('model rule')} This fire's head spreads in a 15 mph onshore wind, about a third as fast as in the 32 mph wind the paces are set for (SOURCE_NOTES FW2). ${badge('synthetic')} People not yet out when the fire or its embers reached their street: ${n(f.value)} at ${paceName()} (median of ${runsN()} runs; ${otherPaces(Object.fromEntries(SEVS.map(s => [s, f.bySev[s].median])))}).</p></div>`,
+      <h3>The model</h3><p>${badge('model rule')} This fire's head spreads in a 15 mph onshore wind, about a third as fast as in the 32 mph wind the paces are set for (SOURCE_NOTES FW2). ${badge('synthetic')} People not yet out when the fire or its embers reached their street: ${n(f.value)} at ${paceName()} (median of ${runsN()} runs; ${otherPaces(Object.fromEntries(paces().map(p => [p.sev, f.bySev[p.sev].median])))}).</p></div>`,
       'West-wind fires in the Berkeley hills have burned far fewer homes than fires driven by the dry east wind. In the model this fire reaches almost no one before they leave.');
   }
 
@@ -678,8 +684,8 @@ export function guidedUI(ctx) {
   // The other paces' medians under a result (GV21); one way out is the street network, the same in every run.
   function paceLine(c, f) {
     if (f.na || !f.bySev) return '';
-    const same = SEVS.every(s => f.bySev[s].median === f.value);
-    return `<div class="rc-p">${same ? 'The same at every fire pace' : otherPaces(Object.fromEntries(SEVS.map(s => [s, f.bySev[s].median])))}</div>`;
+    const same = paces().every(p => f.bySev[p.sev].median === f.value);
+    return `<div class="rc-p">${same ? 'The same at every fire pace' : otherPaces(Object.fromEntries(paces().map(p => [p.sev, f.bySev[p.sev].median])))}</div>`;
   }
   // The four parts of a "people not yet out" result, as a stacked bar and a 2 × 2 key (GV13).
   function splitHTML(c) {
@@ -730,7 +736,7 @@ export function guidedUI(ctx) {
   // Explain this on the merged people card: the fire front, where they live, who may need help (FL1, FL2, FL6).
   function peopleExplain() {
     const fc = cardById('front'), fr = model().baseFigure(state.fire, fc.key, g.pace), eo = model().emberOnly(state.fire, g.pace), eb = model().emberOnlyBand(state.fire, g.pace), Z = model().zoneFigure(state.fire, g.pace);
-    return `<h3>When the fire front itself arrived</h3><p>${n(fr.value)} were still there when the fire front reached their street (range ${n(fr.min)}–${n(fr.max)}; ${otherPaces(Object.fromEntries(SEVS.map(s => [s, fr.bySev[s].median])))}). ${fc.counts} A harsher test than embers. Embers only: a median of ${n(eo)} per run were reached by embers but not by the front before they left. ${badge('synthetic')}${eb ? ` A street counts as reached by embers once the burning cells upwind of it add up to a quarter of what a fully burning reach would send ${badge('assumption')}; with that threshold at a tenth or at half, the embers-only median runs ${n(eb[0])}–${n(eb[1])} (SOURCE_NOTES FW11, FW20).` : ''}</p>
+    return `<h3>When the fire front itself arrived</h3><p>${n(fr.value)} were still there when the fire front reached their street (range ${n(fr.min)}–${n(fr.max)}; ${otherPaces(Object.fromEntries(paces().map(p => [p.sev, fr.bySev[p.sev].median])))}). ${fc.counts} A harsher test than embers. Embers only: a median of ${n(eo)} per run were reached by embers but not by the front before they left. ${badge('synthetic')}${eb ? ` A street counts as reached by embers once the burning cells upwind of it add up to a quarter of what a fully burning reach would send ${badge('assumption')}; with that threshold at a tenth or at half, the embers-only median runs ${n(eb[0])}–${n(eb[1])} (SOURCE_NOTES FW11, FW20).` : ''}</p>
       ${splitExplain(fc, 'Who they are, fire front')}
       ${Z ? `<h3>Where they live</h3><p>Medians of the ${Z.n} runs: ${n(Z.ember[0])} live in Berkeley's hill fire zones (a home street in Fire Zones 2–3) and ${n(Z.ember[1])} in the flats (outside Fire Zones 2–3); the rest live in Oakland's or other cities' zones, or are commuters and visitors on the road. Of those the fire front reached: ${n(Z.front[0])} in the hill fire zones and ${n(Z.front[1])} in the flats. Each part is its own median, so the parts need not add up to the total. ${badge('synthetic')} The zones: the City's 2013 Fire Zones map ${badge('sourced')} (Assumptions &amp; limits).</p>` : ''}
       ${ordersExplain()}
@@ -740,7 +746,7 @@ export function guidedUI(ctx) {
     const Z = model().zoneFigure(state.fire, g.pace), C = NETWORK_FIRES[state.fire] && model().cityStructures(state.fire, g.pace);
     // The 1923 repeat is tuned on timing only; its building loss is about twice 1923's (FW22).
     const L23 = state.fire === 'ref1923' ? model().baseFigure('ref1923', 'homes').bySev.central.median : null;
-    const city = C ? `<h3>Citywide</h3><p>The card leads with the structures inside Berkeley the fire front reached, flats included: a median of ${n(C.value)} over the ${C.n} runs at ${paceName()} (range ${n(C.min)}–${n(C.max)}; ${otherPaces(Object.fromEntries(SEVS.map(s => [s, C.bySev[s].median])))}). City footprints in Fire Zones 2–3 and OpenStreetMap outlines elsewhere ${badge('sourced')}, reached by the illustrative ${badge('model rule')} fire. A structure the front reached is not counted as lost; the loss rule runs only in the hill fire zones, the figure in this pop-up's title. The HayWired pace is fitted so the front reaches about as many structures by 6 hours as the floor area HayWired burns in Berkeley, about 2,270 single-family-home equivalents (SOURCE_NOTES EQ11, FW12, FW19).</p>` : '';
+    const city = C ? `<h3>Citywide</h3><p>The card leads with the structures inside Berkeley the fire front reached, flats included: a median of ${n(C.value)} over the ${C.n} runs at ${paceName()} (range ${n(C.min)}–${n(C.max)}; ${otherPaces(Object.fromEntries(paces().map(p => [p.sev, C.bySev[p.sev].median])))}). City footprints in Fire Zones 2–3 and OpenStreetMap outlines elsewhere ${badge('sourced')}, reached by the illustrative ${badge('model rule')} fire. A structure the front reached is not counted as lost; the loss rule runs only in the hill fire zones, the figure in this pop-up's title. The HayWired pace is fitted so the front reaches about as many structures by 6 hours as the floor area HayWired burns in Berkeley, about 2,270 single-family-home equivalents (SOURCE_NOTES EQ11, FW12, FW19).</p>` : '';
     const y1923 = L23 != null ? `<h3>Against 1923</h3><p>Only the repeat's timing is tuned, to the City StoryMap's present-day scenario (SOURCE_NOTES S11). At the 1923 pace it loses a median of ${n(L23)} buildings in Fire Zones 2–3, against 584 homes the 1923 fire destroyed (Hills Emergency Forum, "Fires in the Oakland - Berkeley Hills", rev. 02/28/05, p. 1; FF8, FW22). The two counts differ in kind: the footprints include garages and other outbuildings, and the repeat starts 1.3 km farther uphill, where neighborhoods now stand.</p>` : '';
     if (!Z) return city + y1923;
     return `${city}${y1923}<h3>The flats</h3><p>Building losses are computed only in Fire Zones 2–3, where the City's footprints and the loss rule apply. In the median run at ${paceName()} the fire front reached streets in the flats (outside Fire Zones 2–3) where about ${n(Z.flats.front)} people live, and embers reached streets where about ${n(Z.flats.ember)} live ${badge('synthetic')}, whether or not they had left. A street counts when the front or embers reach the 30 m cell at its middle.</p>`;

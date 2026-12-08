@@ -2,8 +2,10 @@
 // Mitigation synthesis, phase 1 (data only): every mitigation lever run against the same baseline on the
 // same fires, severities and seeds, with costs copied from earlier outputs and a robustness count.
 //
-//   node tools/mitigations.mjs [--seeds 5] [--workers N] [--report-only] [--from-runs] [--fires a,b] [--levers a,b] [--merge] [--add-levers a,b] [--fuel landfire]
+//   node tools/mitigations.mjs [--seeds 5] [--workers N] [--report-only] [--from-runs] [--fires a,b] [--levers a,b] [--merge] [--add-levers a,b] [--add-severity camp] [--fuel landfire]
 //        writes data/model/mitigations.json and docs/mitigations.md
+//   --add-severity camp: run the baseline and every saved lever at a pace-only severity (PACE_ONLY) on the saved fires
+//        it applies to, seeds and levers, and keep every saved run. Summaries count low/central/high only.
 //   --fuel landfire: every run (baseline and levers) on the opt-in LANDFIRE fuel grid (js/fire.js fireGridFor); writes
 //        data/model/mitigations-landfire.json and docs/mitigations-landfire.md instead, for the default-fuel decision (SOURCE_NOTES PH13).
 //   --merge (with --fires): run only the fires named and keep the saved runs of every other fire in
@@ -44,7 +46,10 @@ const SUFFIX = FUEL === 'landfire' ? '-landfire' : '';
 const OUT = path.join(R, `data/model/mitigations${SUFFIX}.json`), DOC = path.join(R, `docs/mitigations${SUFFIX}.md`);
 
 const FIRES = ['eastWind', 'ref1923', 'panoramic', 'northHills', 'quake', 'westWind']; // quake and westWind added 2026-11-13 (SOURCE_NOTES FF24, FF27)
-const SEVS = ['low', 'central', 'high'];
+const SEVS = ['low', 'central', 'high']; // js/scenarios.js CORE_SEVERITIES: every summary and robustness count
+// Paces stored for Guided view's pace picker but left out of every summary (Eric, 2026-12-07, the Camp Fire pace;
+// SOURCE_NOTES FP13): js/scenarios.js PACE_ONLY_SEVERITIES, on the fires paceOnlyApplies names (not the earthquake).
+const PACE_ONLY = ['camp'], paceApplies = f => !/^quake/.test(f);
 const TOD = 'S6';
 
 // ---------- measures (all from Evacuation.summary(), js/sim.js) ----------
@@ -333,7 +338,7 @@ function writeReport(D) {
   p('');
   p('## How it was run');
   p('');
-  p(`Every lever runs against the same baseline: \`DEFAULT_PLAN\` (first order 10 minutes after ignition, status-quo parking), the Time Study's fall-night case S6, fires ${D.meta.fires.join(', ')}, ${D.meta.severities.join('/')} severity × seeds ${D.meta.seeds.join(', ')} (${n} same-seed pairs per lever and fire). A lever **holds** on a measure only if it improves that measure in all ${n} pairs (the Simple-view rule, SOURCE_NOTES P19). Medians are central severity (${D.meta.seeds.length} runs). The change is the lever's central median minus the baseline's. A 90% clearance that is never reached counts as slower than any finished run, and a median that lands on such a run shows "not reached". ${D.meta.runs} simulator runs, ${D.meta.wallMin} minutes on ${D.meta.workers} workers.`);
+  p(`Every lever runs against the same baseline: \`DEFAULT_PLAN\` (first order 10 minutes after ignition, status-quo parking), the Time Study's fall-night case S6, fires ${D.meta.fires.join(', ')}, ${D.meta.severities.join('/')} severity × seeds ${D.meta.seeds.join(', ')} (${n} same-seed pairs per lever and fire). A lever **holds** on a measure only if it improves that measure in all ${n} pairs (the Simple-view rule, SOURCE_NOTES P19). Medians are central severity (${D.meta.seeds.length} runs). The change is the lever's central median minus the baseline's. A 90% clearance that is never reached counts as slower than any finished run, and a median that lands on such a run shows "not reached". ${D.meta.runs} simulator runs, ${D.meta.wallMin} minutes on ${D.meta.workers} workers.${D.meta.paceOnly ? ` Of those, ${D.runs.filter(r => D.meta.paceOnly.severities.includes(r.sev)).length} are at ${D.meta.paceOnly.severities.map(v => v === 'camp' ? 'the Camp Fire pace (severity camp)' : `severity ${v}`).join(', ')} on ${D.meta.paceOnly.fires.join(', ')}, stored for Guided view's pace picker; no table below uses them (SOURCE_NOTES FP13).` : ''}`);
   p('');
   p(`**Like for like:** ${D.check.ok} of ${D.check.total} lever runs drew the same households, vehicles, mobilization delays, rides and non-resident counts as their baseline run (households that leave early or are bought out are left out of the check, as in \`tests/plan-draws.mjs\` and \`tests/retreat-draws.mjs\`)${D.check.ok === D.check.total ? '' : `; mismatches: ${D.check.mismatches.map(x => `${x.lever} ${x.fire} ${x.sev} ${x.seed}: ${x.problems.join('; ')}`).join(' | ')}`}. The control lever (baseline rerun) matched the baseline on every measure in ${D.control.identical} of ${D.control.total} runs.`);
   p('');
@@ -408,11 +413,19 @@ if (MERGE && (arg('--seeds', null) || arg('--levers', null))) throw new Error('-
 const ADD = !SAVED && !MERGE && arg('--add-levers', null) ? JSON.parse(fs.readFileSync(OUT, 'utf8')) : null;
 const ADDIDS = ADD ? arg('--add-levers').split(',') : null;
 if (ADD && (arg('--seeds', null) || arg('--levers', null) || arg('--fires', null))) throw new Error('--add-levers takes the saved seeds, fires and levers');
-const OLD = SAVED || MERGE || ADD;
+// --add-severity camp: see the header.
+const ADDSEV = !SAVED && !MERGE && !ADD && arg('--add-severity', null) ? JSON.parse(fs.readFileSync(OUT, 'utf8')) : null;
+const ADDSEVID = ADDSEV ? arg('--add-severity') : null;
+if (ADDSEV && !PACE_ONLY.includes(ADDSEVID)) throw new Error(`--add-severity takes one of ${PACE_ONLY.join(', ')}`);
+if (ADDSEV && ADDSEV.runs.some(r => r.sev === ADDSEVID)) throw new Error(`the saved runs already hold ${ADDSEVID}`);
+if (ADDSEV && (arg('--seeds', null) || arg('--levers', null) || arg('--fires', null))) throw new Error('--add-severity takes the saved seeds, fires and levers');
+const OLD = SAVED || MERGE || ADD || ADDSEV;
+// The pace-only severities to run: the one being added, or (on a full or merged run) those the saved table holds.
+const paceSevs = ADDSEV ? [ADDSEVID] : (OLD?.meta?.paceOnly?.severities || (OLD ? [] : PACE_ONLY));
 const NSEED = OLD ? OLD.meta.seeds.length : +arg('--seeds', 5), WORKERS = +arg('--workers', Math.max(1, os.cpus().length - 1));
 const seeds = Array.from({ length: NSEED }, (_, i) => i + 1);
 if (MERGE && JSON.stringify(seeds) !== JSON.stringify(MERGE.meta.seeds)) throw new Error('saved seeds are not 1..n');
-const runFires = SAVED || ADD ? OLD.meta.fires : arg('--fires', null)?.split(',') ?? FIRES;
+const runFires = SAVED || ADD || ADDSEV ? OLD.meta.fires : arg('--fires', null)?.split(',') ?? FIRES;
 for (const f of runFires) if (!FIRES.includes(f)) throw new Error(`unknown fire ${f}; known: ${FIRES.join(', ')}`);
 const kept = MERGE ? MERGE.runs.filter(r => !runFires.includes(r.fire)) : [];
 const fires = MERGE ? FIRES.filter(f => runFires.includes(f) || kept.some(r => r.fire === f)) : runFires;
@@ -423,7 +436,8 @@ const runnable = levers.filter(l => !l.stopped && !l.pending && !l.notComparable
 if (MERGE && runnable.map(l => l.id).join(' ') !== only.join(' ')) throw new Error(`levers differ from the saved run: ${runnable.map(l => l.id).join(' ')} vs ${only.join(' ')}`);
 const byId = Object.fromEntries(runnable.map(l => [l.id, l]));
 const jobs = [];
-for (const fire of runFires) for (const sev of SEVS) for (const seed of seeds) {
+const sevsFor = fire => ADDSEV ? (paceApplies(fire) ? paceSevs : []) : [...SEVS, ...(paceApplies(fire) ? paceSevs : [])];
+for (const fire of runFires) for (const sev of sevsFor(fire)) for (const seed of seeds) {
   jobs.push({ lever: 'baseline', fire, sev, seed });
   for (const l of runnable) if ((!ADD || ADDIDS.includes(l.id)) && (!l.centralOnly || sev === 'central')) jobs.push({ lever: l.id, fire, sev, seed });
 }
@@ -462,6 +476,7 @@ if (ADD) {
   console.log(`added ${ADDIDS.join(', ')}; baseline matches the saved one on ${Object.keys(ADD.runs[0].m).length} measures in ${newBase.size} runs; copied ${added.join(', ') || 'nothing'} into ${keptRuns.length} saved lever runs`);
   rows = [...rows.filter(r => r.lever === 'baseline'), ...keptRuns, ...rows.filter(r => r.lever !== 'baseline')]; wallMin = r1(ADD.meta.wallMin + wallMin);
 }
+if (ADDSEV) { console.log(`added ${ADDSEVID}: ${rows.length} runs beside ${ADDSEV.runs.length} saved`); rows = [...ADDSEV.runs, ...rows]; wallMin = r1(ADDSEV.meta.wallMin + wallMin); }
 if (MERGE) { console.log(`merged with ${kept.length} saved runs (${[...new Set(kept.map(r => r.fire))].join(', ')})`); rows = [...kept, ...rows]; wallMin = r1(MERGE.meta.wallMin + wallMin); }
 }
 
@@ -477,7 +492,7 @@ if (ctrlSame !== ctrl.length) console.log(`WARNING: control differs from baselin
 const baseline = Object.fromEntries(fires.map(f => [f, Object.fromEntries(MKEYS.map(k => { const v = rows.filter(r => r.lever === 'baseline' && r.fire === f && r.sev === 'central').map(r => r.m[k]); return [k, MEASURES[k].time ? medianTime(v) : median(v)]; }))]));
 const summaries = [];
 for (const l of runnable) for (const fire of fires) {
-  const pairs = rows.filter(r => r.lever === l.id && r.fire === fire).map(r => [r, baseRow.get(keyOf(r))]);
+  const pairs = rows.filter(r => r.lever === l.id && r.fire === fire && SEVS.includes(r.sev)).map(r => [r, baseRow.get(keyOf(r))]);
   if (!pairs.length) continue;
   const measures = {};
   for (const k of [...MKEYS, 'frontPeople']) {
@@ -495,10 +510,11 @@ for (const l of runnable) for (const fire of fires) {
 }
 
 const D = {
-  meta: { built: SAVED ? SAVED.meta.built : new Date().toISOString().slice(0, 10), workersNote: SAVED ? 'summaries recomputed from saved runs (--from-runs)' : ADD ? `baseline rerun and levers ${ADDIDS.join(', ')} added to the saved runs (--add-levers); wallMin is the sum` : MERGE ? `runs of ${runFires.join(', ')} added to the saved runs of ${fires.filter(f => !runFires.includes(f)).join(', ')} (--merge); wallMin is the sum` : undefined, tool: 'tools/mitigations.mjs', report: 'docs/mitigations.md',
+  meta: { built: SAVED ? SAVED.meta.built : new Date().toISOString().slice(0, 10), workersNote: SAVED ? 'summaries recomputed from saved runs (--from-runs)' : ADD ? `baseline rerun and levers ${ADDIDS.join(', ')} added to the saved runs (--add-levers); wallMin is the sum` : ADDSEV ? `${ADDSEVID} runs added to the saved runs (--add-severity); wallMin is the sum` : MERGE ? `runs of ${runFires.join(', ')} added to the saved runs of ${fires.filter(f => !runFires.includes(f)).join(', ')} (--merge); wallMin is the sum` : undefined, tool: 'tools/mitigations.mjs', report: 'docs/mitigations.md',
     note: 'Educational comparison, not a prediction and not an official evacuation plan. Synthetic households, illustrative fires. "People still there when embers arrived" and "still home when the fire front arrived" count synthetic people at that moment; they are not casualty counts. Costs are screening ranges copied from earlier outputs (null = not priced, never zero).',
     fuel: FUEL,
-    baseline: 'DEFAULT_PLAN (js/sim.js), Time Study case S6 (fall night) for every fire', plan: DEFAULT_PLAN, timeOfDay: TOD, fires, severities: SEVS, seeds, workers: SAVED ? SAVED.meta.workers : WORKERS, runs: rows.length, wallMin,
+    baseline: 'DEFAULT_PLAN (js/sim.js), Time Study case S6 (fall night) for every fire', plan: DEFAULT_PLAN, timeOfDay: TOD, fires, severities: SEVS, seeds,
+    paceOnly: (() => { const sv = [...new Set(rows.filter(r => !SEVS.includes(r.sev)).map(r => r.sev))]; return sv.length ? { severities: sv, fires: fires.filter(f => rows.some(r => r.fire === f && sv.includes(r.sev))), note: 'Runs at these paces are stored for Guided view\'s pace picker only; no summary, holds count or robustness label uses them (Eric, 2026-12-07; SOURCE_NOTES FP13).' } : undefined; })(), workers: SAVED ? SAVED.meta.workers : WORKERS, runs: rows.length, wallMin,
     holdsRule: `better in every same-seed pair (${SEVS.length * seeds.length} of ${SEVS.length * seeds.length}), SOURCE_NOTES P19`, measures: Object.fromEntries(MKEYS.map(k => [k, { label: MEASURES[k].label, unit: MEASURES[k].unit, def: MEASURES[k].def }])) },
   check: { total: checks.length, ok: checks.length - mismatches.length, mismatches },
   control: { total: ctrl.length, identical: ctrlSame },

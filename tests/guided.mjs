@@ -5,7 +5,7 @@
 // "any fire" and people measures as "this fire"; result figures are medians of today's plan's 15 runs; one-change
 // comparisons pair the same seeds; new roads that free the same areas give a floor, not a sum.
 import fs from 'node:fs';
-import { makeGuided, CARDS, median, sortItems, costLine, SEVS, backupRows, BACKUP_ROW_MIN, blocksOf } from '../js/guided-data.js';
+import { makeGuided, CARDS, median, sortItems, costLine, SEVS, PACE_SEVS, pacesFor, backupRows, BACKUP_ROW_MIN, blocksOf } from '../js/guided-data.js';
 import { PRESETS, LEVER_OFF } from '../js/presets.js';
 import { plainLabel } from '../js/guided.js';
 
@@ -90,7 +90,7 @@ check(!!G.groups('panoramic').find(g => g.id === 'off').items.find(i => i.lever.
 if (M.meta.fires.includes('westWind')) check(!!G.groups('westWind').find(g => g.id === 'off').items.find(i => i.lever.id === 'orderSooner')?.withheld, 'west wind: decide faster withheld (P19)');
 
 for (const c of CARDS.filter(c => c.key)) {
-  const f = G.baseFigure('eastWind', c.key), runs = M.runs.filter(r => r.lever === 'baseline' && r.fire === 'eastWind');
+  const f = G.baseFigure('eastWind', c.key), runs = M.runs.filter(r => r.lever === 'baseline' && r.fire === 'eastWind' && SEVS.includes(r.sev));
   check(f.n === 15 && f.value === median(runs.map(r => r.m[c.key])), `east wind ${c.id}: median of 15 runs = ${Math.round(f.value)} (${f.label.label})`);
 }
 
@@ -213,6 +213,23 @@ if (SA.backups) {
   const milvia = net.edges.filter(e => e.name === 'MILVIA ST' && e.mode === 'vehicle').map(e => e.id);
   const B = blocksOf(milvia, net, nodeEdges), home = B.find(b => b.includes(2897));
   check(home?.includes(6706) && B.length < milvia.length && B.flat().length === milvia.length, `Milvia St: ${milvia.length} segments make ${B.length} blocks; edges 2897 and 6706 are one block`);
+}
+
+// The Camp Fire pace is pick-only (Eric, 2026-12-07; SOURCE_NOTES FP12, FP13): its 5 runs per wildfire are stored and
+// shown when picked, but every figure and label over all runs, and every stored summary, counts the 15 core runs only.
+{
+  const wild = M.meta.fires.filter(f => !/^quake/.test(f));
+  check(JSON.stringify(M.meta.severities) === JSON.stringify(SEVS) && JSON.stringify(M.meta.paceOnly?.severities) === '["camp"]' && JSON.stringify(M.meta.paceOnly.fires) === JSON.stringify(wild), `mitigations.json: severities ${M.meta.severities.join('/')}, pace-only ${M.meta.paceOnly?.severities} on ${M.meta.paceOnly?.fires?.join(', ')}`);
+  check(M.summaries.every(x => x.runs === SEVS.length * M.meta.seeds.length || x.runs === M.meta.seeds.length), 'every stored summary counts 15 runs (5 for central-only levers), none at the Camp Fire pace');
+  for (const f of M.meta.fires) {
+    const all = G.baseFigure(f, 'ember'), camp = G.baseFigure(f, 'ember', 'camp');
+    const core = G.runsOf('baseline', f).filter(r => SEVS.includes(r.sev)).map(r => r.m.ember);
+    check(all.n === 15 && all.value === median(core), `${f}: the all-runs figure is the median of the 15 core runs (${all.value}), not of ${G.runsOf('baseline', f).length}`);
+    if (wild.includes(f)) check(camp.n === 5 && pacesFor(f).some(p => p.sev === 'camp') && SA.streets[f].camp?.runs === 5 && SA.backups[f].camp, `${f}: Camp Fire pace has 5 runs in both tables and a pace button (median ${camp.value} against 1991 pace ${all.bySev.high.median})`);
+    else check(camp.n === 0 && !pacesFor(f).some(p => p.sev === 'camp') && !SA.streets[f].camp, `${f}: no Camp Fire pace on the earthquake fire`);
+    const t = G.tableCompare(f, 'leaveEarly', 'ember');
+    check(t.n === 15 && PACE_SEVS.every(s => s in t.gainBySev), `${f}: a one-change comparison over all runs pairs 15 runs and lists every pace's gain`);
+  }
 }
 
 console.log(fail ? `\n${fail} check(s) failed` : '\nall checks passed');

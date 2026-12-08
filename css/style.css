@@ -280,6 +280,7 @@ body.simple #mapwrap { position: absolute; inset: 0; height: auto; min-height: 0
 #g-pace .seg button + button { border-left: none; }
 #g-pace .seg button[aria-pressed="true"] { background: #4b3a2a; color: #fff; border-color: #4b3a2a; }
 #g-pace .g-pace-x { font-size: 17px; padding: 0 4px; text-decoration: none; }
+@media (max-width: 430px) { #g-pace .g-pace-w { display: none; } } /* "Fire pace: Slower | 1923 | 1991 | Camp Fire" fits a 390 px phone (FP13) */
 .rc-p { font-size: 13px; color: var(--muted); margin: -4px 0 6px; }
 /* Lines under a result (SOURCE_NOTES FL1–FL3, FL6) and the west-wind and What-you-can-do notes (FL5, FL7). */
 .rc-x { font-size: 12.5px; line-height: 1.25; margin: 1px 0 2px; }

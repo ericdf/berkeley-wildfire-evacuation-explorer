@@ -8,13 +8,17 @@
 import { presence, direction, assumption } from './robust.js';
 
 export const SEVS = ['low', 'central', 'high'];
+// Every pace a reader can pick: the three above, whose 15 runs per fire carry every label and "all runs" figure, and the
+// Camp Fire pace, stored beside them for the wildfires and shown only when picked (Eric, 2026-12-07; SOURCE_NOTES FP13).
+export const PACE_SEVS = [...SEVS, 'camp'];
 
-// Fire pace in Guided view (Eric, 2026-11-23, MASTER session; SOURCE_NOTES GV21): the three severities of js/scenarios.js
-// SEVERITY under plain names, 1923 pace by default. Each pace's Explain this: what sets it and what anchors it.
+// Fire pace in Guided view (Eric, 2026-11-23, MASTER session; SOURCE_NOTES GV21): the severities of js/scenarios.js
+// SEVERITY under plain names, 1923 pace by default; the Camp Fire pace added 2026-12-07 (Eric; FP11–FP13). Each pace's Explain this: what sets it and what anchors it.
 export const PACES = [
   { sev: 'low', label: 'Slower', explain: 'Half the 1923 pace\'s head spread rate. Embers reach up to about 300 m downwind in the 32 mph wind of the 1923 repeat, farther in a stronger wind and less far in a weaker one, and most land much nearer; spot fires are rarer. No historical fire anchors it; it is a slower case, not a floor.' },
   { sev: 'central', label: '1923 pace', explain: 'The head spread rate is tuned to the City StoryMap\'s present-day repeat of the 1923 fire, about 5 hours from the eastern edge of the city to Shattuck Avenue in a 32 mph wind: the City\'s own scenario, not an observation of a fire (SOURCE_NOTES S11). In a weaker wind the head spreads more slowly, in a stronger one faster (FW2). Embers reach up to about 800 m downwind at 32 mph, in proportion to the wind speed, and most land much nearer (FW8, FW9). The default pace; no source says it is the most likely fire.' },
   { sev: 'high', label: '1991 pace', explain: 'For its first hour the head spreads faster than the 1923 pace, fitted to the 1991 fire, which ran more than a mile downwind in its first 64 minutes and ignited almost 800 structures in its first hour and about 1,100 by its second. On a 1991-like fire the model runs a median 2.4 km downwind in 64 minutes and reaches about 720 structures by 1 hour and 1,150 by 2 hours (SOURCE_NOTES FV17, FW17). After that it spreads at the 1923 pace, never slower (Eric, 2026-11-24; FW6, S19). The 1991 head nearly stalled after its first hour as the wind eased and firefighters arrived; the model includes neither, so this pace burns more than 1991 did after the first hours. Its embers and spot fires are the 1923 pace\'s, up to about 800 m downwind at 32 mph: with more or farther spot fires the model ran as far or farther in 64 minutes but reached fewer structures in the first two hours than 1991 did (FW17).' },
+  { sev: 'camp', label: 'Camp Fire pace', explain: 'For its first hour the head spreads twice as fast as the 1991 pace, 90 m/min in a 32 mph wind, fitted so the front crosses the hills at the speed recent wind-driven fires ran in their first hour: about 4.3 km/h in the model (runs 3.7–5.4), against 4.0–4.6 km/h for the 2018 Camp Fire (5 km to the first burning homes in Concow in about 65 minutes; NIST TN 2135) and the 2017 Tubbs Fire (6.7 km in about 100 minutes; Coen et al. 2018) (SOURCE_NOTES FP2–FP5, FP11). The Marshall Fire (2021) reached towns 3 miles away in under an hour. Those runs crossed canyon, brush or grass; Berkeley\'s hills are about 2.5 km wide, and in the flats the model\'s building-to-building spread takes over, so this pace reaches about 3.0 km downwind on the east-wind fire in its first hour, against 2.3 km at the 1991 pace. After the first hour it spreads at the 1923 pace, never slower, as the 1991 pace does: the Camp Fire took 6 hours to burn through Paradise (FP3). Its embers and spot fires are the 1923 pace\'s. A pace to pick: the labels and figures for all runs count the other three paces only (FP13).' },
 ];
 // The earthquake fire's paces (FW12, FW15): its medium rate is fitted to the USGS HayWired scenario's floor area burned in
 // Berkeley, not to the 1923 fire, so it has its own names and Explain text.
@@ -137,8 +141,8 @@ export function makeGuided(M, SA, presets = [], leverOff = {}) {
   // runs when sev is not given; bySev holds every pace's median, for the "other paces" line.
   // Within one pace there is no severity range, so the label is consistent (present or absent in 5 of 5 runs) or mixed.
   function baseFigure(fire, key, sev) {
-    const all = runsOf('baseline', fire), rs = sev ? all.filter(r => r.sev === sev) : all, vals = rs.map(r => r.m[key]);
-    const bySev = Object.fromEntries(SEVS.map(s => { const v = all.filter(r => r.sev === s).map(r => r.m[key]); return [s, { median: median(v), pos: v.filter(x => x > 0).length, n: v.length }]; }));
+    const all = runsOf('baseline', fire), rs = sev ? all.filter(r => r.sev === sev) : all.filter(r => SEVS.includes(r.sev)), vals = rs.map(r => r.m[key]);
+    const bySev = Object.fromEntries(PACE_SEVS.map(s => { const v = all.filter(r => r.sev === s).map(r => r.m[key]); return [s, { median: median(v), pos: v.filter(x => x > 0).length, n: v.length }]; }));
     const label = sev ? presence({ [sev]: [bySev[sev].pos, bySev[sev].n] }) : countLabel(bySev);
     return { value: median(vals), n: rs.length, min: Math.min(...vals), max: Math.max(...vals), bySev, label, sev };
   }
@@ -170,16 +174,16 @@ export function makeGuided(M, SA, presets = [], leverOff = {}) {
   // Same-seed pairs of the status quo and a change; at one fire pace when sev is given.
   function tablePairs(fire, leverId, key, sev) {
     const base = new Map(runsOf('baseline', fire).map(r => [pairKey(r), r.m[key]]));
-    return runsOf(leverId, fire).filter(r => base.has(pairKey(r)) && (!sev || r.sev === sev)).map(r => ({ sev: r.sev, a: base.get(pairKey(r)), b: r.m[key] }));
+    return runsOf(leverId, fire).filter(r => base.has(pairKey(r)) && (sev ? r.sev === sev : SEVS.includes(r.sev))).map(r => ({ sev: r.sev, a: base.get(pairKey(r)), b: r.m[key] }));
   }
   // gain: the median of the same-seed differences (the status quo minus the change), so it follows the pairs.
   const gainOf = P => median(P.map(p => p.a != null && p.b != null ? p.a - p.b : null));
   // One change against the status quo on a fire, from the table: per measure, both medians, the gain and the label,
   // over the runs at one fire pace (sev) or all 15; gainBySev holds every pace's gain, for the "other paces" line.
   function tableCompare(fire, leverId, key, sev) {
-    const P = tablePairs(fire, leverId, key, sev), all = sev ? tablePairs(fire, leverId, key) : P;
+    const P = tablePairs(fire, leverId, key, sev), all = PACE_SEVS.flatMap(s => s === sev ? P : tablePairs(fire, leverId, key, s));
     const a = median(P.map(p => p.a)), b = median(P.map(p => p.b));
-    return { a, b, gain: gainOf(P), d: tallyBySev(P), n: P.length, gainBySev: Object.fromEntries(SEVS.map(s => [s, gainOf(all.filter(p => p.sev === s))])) };
+    return { a, b, gain: gainOf(P), d: tallyBySev(P), n: P.length, gainBySev: Object.fromEntries(PACE_SEVS.map(s => [s, gainOf(all.filter(p => p.sev === s))])) };
   }
 
   // The verdict on one measure, the stored table's rule (js/mitigate.js stored): better in every run (holds), or in at
@@ -231,11 +235,11 @@ export function makeGuided(M, SA, presets = [], leverOff = {}) {
   // A result's four parts on a fire: each part's median over the runs at the fire pace sev, or all 15 (medians of parts
   // need not add to the median of the total), and by severity, from spread-access.json.
   function splitFigure(fire, which, sev) {
-    const all = (SA?.runs || []).filter(r => r.fire === fire && r.split?.[which]), rs = sev ? all.filter(r => r.sev === sev) : all;
+    const all = (SA?.runs || []).filter(r => r.fire === fire && r.split?.[which]), rs = sev ? all.filter(r => r.sev === sev) : all.filter(r => SEVS.includes(r.sev));
     if (!rs.length) return null;
     const wi = which === 'ember' ? 0 : 1;
     return { n: rs.length, warned: median(rs.map(r => r.splitWarned?.[wi] ?? null)), parts: SPLIT_PARTS.map((p, i) => ({ ...p, median: median(rs.map(r => r.split[which][i])),
-      bySev: Object.fromEntries(SEVS.map(s => [s, median(all.filter(r => r.sev === s).map(r => r.split[which][i]))])) })) };
+      bySev: Object.fromEntries(PACE_SEVS.map(s => [s, median(all.filter(r => r.sev === s).map(r => r.split[which][i]))])) })) };
   }
 
   // Where the people of the merged card live (spread-access.json runs[].zone; SOURCE_NOTES FL1): medians over the runs at
@@ -270,7 +274,7 @@ export function makeGuided(M, SA, presets = [], leverOff = {}) {
   function cityStructures(fire, sev) {
     const by = s => (SA?.runs || []).filter(r => r.fire === fire && r.sev === s && r.structuresCity != null).map(r => r.structuresCity);
     const rs = by(sev); if (!rs.length) return null;
-    return { value: median(rs), min: Math.min(...rs), max: Math.max(...rs), n: rs.length, label: presence({ [sev]: [rs.filter(x => x > 0).length, rs.length] }), bySev: Object.fromEntries(SEVS.map(s => [s, { median: by(s).length ? median(by(s)) : null }])) };
+    return { value: median(rs), min: Math.min(...rs), max: Math.max(...rs), n: rs.length, label: presence({ [sev]: [rs.filter(x => x > 0).length, rs.length] }), bySev: Object.fromEntries(PACE_SEVS.map(s => [s, { median: by(s).length ? median(by(s)) : null }])) };
   }
 
   return { splitFigure, zoneFigure, flatsFires, emberOnly, emberOnlyBand, cityStructures, levers, leverById, runsOf, baseFigure, oneWay, freed, tableCompare, tallyBySev, groups, anyFire, withheld, seeds: M?.meta?.seeds || [], severities: M?.meta?.severities || SEVS };

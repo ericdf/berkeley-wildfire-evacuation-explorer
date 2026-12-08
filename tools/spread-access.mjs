@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Spread-and-access run set for the Guided view's four questions (product brief docs/product-brief-spread-access.md;
 // method SOURCE_NOTES SA1–SA12). Today's plan (DEFAULT_PLAN) on the Guided-view fires (six since 2026-11-13, when quake and westWind were added), the fall-night case
-// (Time Study S6), low/central/high severity × seeds 1–5: the same 15 runs per fire as the mitigation table
+// (Time Study S6), low/central/high severity × seeds 1–5: the same 15 runs per fire as the mitigation table, plus the
+// Camp Fire pace's 5 runs on every fire but the earthquake (pace picker only; SOURCE_NOTES FP13)
 // (tools/mitigations.mjs baseline) and Change the plan's comparisons. Writes data/model/spread-access.json:
 //
 //   streets   per fire and severity, for each street segment, in how many of the 5 runs the modeled embers and
@@ -41,7 +42,11 @@ const R = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SELF = fileURLToPath(import.meta.url);
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const FIRES = ['eastWind', 'ref1923', 'panoramic', 'northHills', 'quake', 'westWind']; // quake and westWind added 2026-11-13 (SOURCE_NOTES FF24, FF27)
-const SEVS = ['low', 'central', 'high'];
+const SEVS = ['low', 'central', 'high']; // js/scenarios.js CORE_SEVERITIES: every pooled figure counts these only
+// The Camp Fire pace (Eric, 2026-12-07; SOURCE_NOTES FP13): stored per fire and severity for Guided view's pace picker on
+// the fires it applies to (not the earthquake); pooled figures (residents, notLeft, gapMin) leave it out.
+const PACE_ONLY = ['camp'], paceApplies = f => !/^quake/.test(f);
+const ALL_SEVS = [...SEVS, ...PACE_ONLY], sevsFor = f => [...SEVS, ...(paceApplies(f) ? PACE_ONLY : [])];
 const TOD = 'S6';
 const WORLD = { growth: 'none', powerShutoff: 'none' }; // the Guided view's world (js/main.js world())
 const BACKUP_EVERY = 30, BACKUP_MIN = 100; // seconds between samples; person-minutes kept (model rule, GV25)
@@ -190,7 +195,7 @@ if (!isMainThread) {
   const workers = +arg('--workers', Math.max(1, os.cpus().length - 1)), nSeeds = +arg('--seeds', 5);
   const seeds = Array.from({ length: nSeeds }, (_, i) => i + 1);
   const NETWORK_FIRES = FIRES.filter(f => f === 'quake'); // fires whose street network differs (fault closures)
-  const jobs = [...seeds.map(seed => ({ parking: true, seed })), ...NETWORK_FIRES.flatMap(parkingFire => seeds.map(seed => ({ parking: true, seed, parkingFire }))), ...FIRES.flatMap(fire => SEVS.flatMap(sev => seeds.map(seed => ({ fire, sev, seed }))))];
+  const jobs = [...seeds.map(seed => ({ parking: true, seed })), ...NETWORK_FIRES.flatMap(parkingFire => seeds.map(seed => ({ parking: true, seed, parkingFire }))), ...FIRES.flatMap(fire => sevsFor(fire).flatMap(sev => seeds.map(seed => ({ fire, sev, seed }))))];
   const t0 = Date.now(), results = [];
   await new Promise((done, fail) => {
     let next = 0, live = 0;
@@ -209,15 +214,16 @@ if (!isMainThread) {
   const nE = data.net.edges.length, mit = JSON.parse(fs.readFileSync(path.join(R, 'data/model/mitigations.json'), 'utf8'));
   const egress = JSON.parse(fs.readFileSync(path.join(R, 'data/model/egress-candidates.json'), 'utf8'));
   // In a fixed order, so sums of floating-point values (residentsPerEdge) do not depend on which worker finished first.
-  const runs = results.filter(r => !r.j.parking).sort((a, b) => FIRES.indexOf(a.j.fire) - FIRES.indexOf(b.j.fire) || SEVS.indexOf(a.j.sev) - SEVS.indexOf(b.j.sev) || a.j.seed - b.j.seed);
+  const runs = results.filter(r => !r.j.parking).sort((a, b) => FIRES.indexOf(a.j.fire) - FIRES.indexOf(b.j.fire) || ALL_SEVS.indexOf(a.j.sev) - ALL_SEVS.indexOf(b.j.sev) || a.j.seed - b.j.seed);
+  const core = runs.filter(r => SEVS.includes(r.j.sev));
   const dec = s => Buffer.from(s, 'base64');
   const digits = counts => Array.from(counts, c => c.toString(36)).join('');
   const streets = {}, areas = {}, levers = {}, backups = {};
   const peSum = new Float64Array(nE);
-  for (const r of runs) for (let e = 0; e < nE; e++) peSum[e] += r.pe[e];
+  for (const r of core) for (let e = 0; e < nE; e++) peSum[e] += r.pe[e];
   for (const fire of FIRES) {
     streets[fire] = {}; areas[fire] = {}; levers[fire] = {};
-    for (const sev of SEVS) {
+    for (const sev of sevsFor(fire)) {
       const rs = runs.filter(r => r.j.fire === fire && r.j.sev === sev).sort((a, b) => a.j.seed - b.j.seed);
       const em = new Uint8Array(nE), fr = new Uint8Array(nE);
       for (const r of rs) { const a = dec(r.ember), b = dec(r.front); for (let e = 0; e < nE; e++) { em[e] += a[e]; fr[e] += b[e]; } }
@@ -232,7 +238,7 @@ if (!isMainThread) {
           const A = areas[fire][id] ||= { front: {}, ember: {}, notLeft: [], gapMin: [] };
           A.front[sev] = [(A.front[sev]?.[0] || 0) + a.f, (A.front[sev]?.[1] || 0) + 1];
           A.ember[sev] = [(A.ember[sev]?.[0] || 0) + a.m, (A.ember[sev]?.[1] || 0) + 1];
-          if (a.f) { A.notLeft.push(a.nl); if (a.gap != null) A.gapMin.push(a.gap); }
+          if (a.f && SEVS.includes(sev)) { A.notLeft.push(a.nl); if (a.gap != null) A.gapMin.push(a.gap); }
         }
         for (const [id, l] of Object.entries(r.levers)) {
           const L = levers[fire][id] ||= { front: {}, ember: {} };
@@ -247,7 +253,7 @@ if (!isMainThread) {
   const central = runs.filter(r => r.j.fire === 'eastWind' && r.j.sev === 'central');
   for (const a of data.access?.areas || []) {
     if (!(a.residents > 0)) continue;
-    const rs = runs.map(r => r.areas[a.id]).filter(Boolean);
+    const rs = core.map(r => r.areas[a.id]).filter(Boolean);
     const alt = results.filter(r => r.j.parking && !r.j.parkingFire).map(r => r.parking.pre20261105.areaFits[a.id]);
     areaStatic[a.id] = { residents: Math.round(10 * rs.reduce((s, x) => s + x.res, 0) / rs.length) / 10,
       engineFits: [central.reduce((s, r) => s + (r.areas[a.id]?.fits || 0), 0), central.length],
@@ -265,14 +271,14 @@ if (!isMainThread) {
   const parkingByFire = Object.fromEntries(NETWORK_FIRES.map(f => [f, results.filter(r => r.j.parkingFire === f).sort((a, b) => a.j.seed - b.j.seed).map(parkingRow)]));
   const parking = results.filter(r => r.j.parking && !r.j.parkingFire).sort((a, b) => a.j.seed - b.j.seed).map(r => ({ seed: r.j.seed, count2026: { engineBeyond5: r.parking.count2026.engineBeyond5, engineNoRoute: r.parking.count2026.engineNoRoute }, pre20261105: { engineBeyond5: r.parking.pre20261105.engineBeyond5, engineNoRoute: r.parking.pre20261105.engineNoRoute } }));
   const out = {
-    meta: { built: new Date().toISOString().slice(0, 10), tool: 'tools/spread-access.mjs', fires: FIRES, severities: SEVS, seeds, timeOfDay: TOD, plan: 'DEFAULT_PLAN (js/sim.js): today\'s plan', world: WORLD,
+    meta: { built: new Date().toISOString().slice(0, 10), tool: 'tools/spread-access.mjs', fires: FIRES, severities: SEVS, paceOnly: { severities: PACE_ONLY, fires: FIRES.filter(paceApplies), note: 'Stored per fire and severity for Guided view\'s pace picker; pooled figures (residentsPerEdge, areaStatic, notLeftMedian, gapMedianMin) and the 15-run classes count low/central/high only (SOURCE_NOTES FP13).' }, seeds, timeOfDay: TOD, plan: 'DEFAULT_PLAN (js/sim.js): today\'s plan', world: WORLD,
       runs: runs.length, wallMin: Math.round((Date.now() - t0) / 6000) / 10, edges: nE,
       note: 'Educational comparison, not a prediction and not an official evacuation plan. Fires are illustrative scenario outputs; people are synthetic households; minutes are model time, not a forecast. A share of runs is not a probability.',
       encoding: 'streets[fire][severity].ember/front: one base-36 digit per street segment (network edge id order), the number of runs (of streets[fire][severity].runs) in which the modeled embers or fire front reached the segment\'s midpoint cell within the run' },
-    residentsPerEdge: Array.from(peSum, x => Math.round(10 * x / runs.length) / 10),
+    residentsPerEdge: Array.from(peSum, x => Math.round(10 * x / core.length) / 10),
     streets, areas, areaStatic, levers, leverStatic, parking, parkingByFire, backups,
     backupsNote: `backups[fire][severity]: hill street segments (Fire Zones 2–3) in zones ordered or warned during the run; pm = person-minutes in waiting cars over the run, peak = most people waiting at once, per seed; sampled every ${BACKUP_EVERY} model seconds; segments under ${BACKUP_MIN} person-minutes in every run left out (model rule, SOURCE_NOTES GV25).`,
-    runs: runs.map(r => r.run).sort((a, b) => FIRES.indexOf(a.fire) - FIRES.indexOf(b.fire) || SEVS.indexOf(a.sev) - SEVS.indexOf(b.sev) || a.seed - b.seed),
+    runs: runs.map(r => r.run).sort((a, b) => FIRES.indexOf(a.fire) - FIRES.indexOf(b.fire) || ALL_SEVS.indexOf(a.sev) - ALL_SEVS.indexOf(b.sev) || a.seed - b.seed),
   };
   // Keep only what the page needs: drop per-area entries never reached and with no residents.
   for (const fire of FIRES) for (const [id, A] of Object.entries(areas[fire])) {
