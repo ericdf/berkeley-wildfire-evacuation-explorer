@@ -21,7 +21,7 @@
 // wind   the east-wind fire at medium severity, seeds 1–3: area burned by 2 h at 5, 15, 25 and 35 mph.
 // advance the east-wind fire at each severity, seeds 1–5: the farthest burned cell downwind of the ignition at 60 min
 //        (round-2 spread modeler via MASTER, 2026-11-24; SOURCE_NOTES FW16), and the same with spotting off.
-// order  every Guided fire at low, medium and high severity, seeds 1–5: medians of structures the front reached and
+// order  every Guided fire at low, medium and high severity, and the Camp Fire pace on the wildfires, seeds 1–5: medians of structures the front reached and
 //        of structures under ember exposure by 1, 2, 3, 4 and 6 h (each fire's run ends at its duration).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -42,7 +42,7 @@ const SECTIONS = (pos[0] || '1923,1991,quake,wind,order,advance').split(',');
 const SEV = JSON.parse(JSON.stringify(SC.SEVERITY, (k, v) => (k === 'floor' ? undefined : v)));
 const over = JSON.parse(opt('--sev') || '{}');
 for (const [k, v] of Object.entries(over)) Object.assign(SEV[k], v);
-if (SC.SEVERITY.high.floor) SEV.high.floor = SEV[Object.keys(SC.SEVERITY).find(k => SC.SEVERITY[k] === SC.SEVERITY.high.floor)];
+for (const k of Object.keys(SC.SEVERITY)) if (SC.SEVERITY[k].floor) SEV[k].floor = SEV[Object.keys(SC.SEVERITY).find(j => SC.SEVERITY[j] === SC.SEVERITY[k].floor)];
 const nSeeds = +(opt('--seeds') || 5);
 
 const data = await loadData(async (p, k) => { const b = fs.readFileSync(p); return k === 'json' ? JSON.parse(b) : b.buffer.slice(b.byteOffset, b.byteOffset + b.length); });
@@ -119,13 +119,15 @@ if (SECTIONS.includes('order')) {
   for (const id of ['eastWind', 'ref1923', 'panoramic', 'northHills', 'quake', 'westWind']) {
     const sc = byId(id); if (!sc) continue;
     const res = {};
-    for (const sev of ['low', 'central', 'high']) {
+    const SV = ['low', 'central', 'high', ...(SEV.camp && SC.paceOnlyApplies(id) ? ['camp'] : [])];
+    for (const sev of SV) {
       const runs = [1, 2, 3, 4, 5].map(seed => { const F = runFire(grid, sc, SEV[sev], seed); return TS.map(T => { let f = 0, e = 0; for (let i = 0; i < N; i++) { if (n[i] === 0) continue; if (F.arrival[i] <= T) f += n[i]; if (F.ember[i] <= T) e += n[i]; } return [f, e]; }); });
       res[sev] = TS.map((_, j) => [med(runs.map(r => r[j][0])), med(runs.map(r => r[j][1]))]);
     }
-    const line = k => TS.map((T, j) => `${T / 60}h ${['low', 'central', 'high'].map(s => fmt(res[s][j][k])).join('/')}`).join('  ');
-    const bad = TS.filter((T, j) => T <= sc.durationMin && (res.high[j][0] < res.central[j][0] || res.central[j][0] < res.low[j][0])).map(T => T / 60);
-    console.log(`order ${id.padEnd(10)} front L/M/H: ${line(0)}${bad.length ? `  OUT OF ORDER at ${bad.join(', ')} h` : ''}`);
-    console.log(`order ${id.padEnd(10)} ember L/M/H: ${line(1)}`);
+    const line = k => TS.map((T, j) => `${T / 60}h ${SV.map(s => fmt(res[s][j][k])).join('/')}`).join('  ');
+    const bad = TS.filter((T, j) => T <= sc.durationMin && (res.high[j][0] < res.central[j][0] || res.central[j][0] < res.low[j][0] || (res.camp && res.camp[j][0] < res.high[j][0]))).map(T => T / 60);
+    const tag = SV.length > 3 ? 'L/M/H/Camp' : 'L/M/H';
+    console.log(`order ${id.padEnd(10)} front ${tag}: ${line(0)}${bad.length ? `  OUT OF ORDER at ${bad.join(', ')} h` : ''}`);
+    console.log(`order ${id.padEnd(10)} ember ${tag}: ${line(1)}`);
   }
 }

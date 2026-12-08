@@ -15,10 +15,21 @@ export const SEVERITY = {
   low:     { label: 'Low',     rosMpm: 5.5, emberM: 300, spotProb: 0.004, spotDelayMin: 4 },
   central: { label: 'Medium', rosMpm: 11,  emberM: 800, spotProb: 0.012, spotDelayMin: 3 },
   high:    { label: 'High',    rosMpm: 45,  emberM: 800, spotProb: 0.012, spotDelayMin: 3, slowAfterMin: 60 },
+  // Camp Fire pace (Eric, 2026-12-07; SOURCE_NOTES FP11–FP13): the 1991 pace's shape with a faster first hour, fitted
+  // so the front crosses the hills at the Camp and Tubbs fires' first-hour speed (4.0–4.6 km/h; tools/camp-pace-fit.mjs
+  // gives a median 4.3 km/h at 90 m/min). A pace to pick: it is not one of the three severities every comparison and
+  // robustness label counts (CORE_SEVERITIES).
+  camp:    { label: 'Camp',    rosMpm: 90,  emberM: 800, spotProb: 0.012, spotDelayMin: 3, slowAfterMin: 60 },
 };
+// The severities every comparison runs and every robustness label counts (15 runs per fire with seeds 1–5). The Camp
+// Fire pace is stored beside them for the fires it applies to, the wildfires (Eric, 2026-12-07: pick-only).
+export const CORE_SEVERITIES = ['low', 'central', 'high'];
+export const PACE_ONLY_SEVERITIES = ['camp'];
+export const paceOnlyApplies = fireId => !/^quake/.test(fireId || '');
 // High never crosses a cell slower than medium would on the same crossing, and after its first hour runs at medium's
 // rate (no slowFactor: js/fire.js runFire; Eric, 2026-11-24, SOURCE_NOTES FW6).
 SEVERITY.high.floor = SEVERITY.central;
+SEVERITY.camp.floor = SEVERITY.central;
 // The earthquake fires' Faster pace (MASTER, 2026-11-24; SOURCE_NOTES FW24): twice the HayWired rate for the whole run,
 // as Slower is half of it, with medium's spot fires. The 1991 pace's first-hour burst comes from one wildfire's head run
 // in a Diablo wind, and nothing ties it to building fires after an earthquake. No source anchors Faster.
@@ -28,7 +39,7 @@ export function quakePace(sev) {
   const { floor, slowAfterMin, ...s } = sev;
   return { ...s, rosMpm: QUAKE_FASTER_FACTOR * floor.rosMpm };
 }
-export const SEVERITY_NOTE = 'Medium severity ("central" in the code and data files): its head spread rate is tuned to the City StoryMap\'s 1923 present-day repeat, the City\'s own scenario of about 5 h from the eastern edge to Shattuck in a 32 mph wind, not an observation of a fire (SOURCE_NOTES S11, FW15); low is half of it. Every rate is the rate in a 32 mph wind: a weaker wind slows the head and a stronger one speeds it, by Rothermel\'s wind factor on hill and wildland cells and by Hamada\'s urban factor on the built-up flats (FW2–FW4), the same at every severity (FW16). High severity runs faster for its first hour, fitted to the 1991 fire\'s structures in its first two hours and its run of more than a mile in 64 minutes, with medium\'s spot fires, and never spreads slower than medium; after the first hour it runs at medium\'s rate (Eric, 2026-11-24; FW6, FW17). The 1991 head then nearly stalled as the wind eased and firefighters arrived; the model includes neither, so high severity overshoots 1991\'s structures by 4 hours. The earthquake fires run high severity at twice medium\'s rate for the whole run instead, with no first-hour burst (FW24). Ember reach grows with wind speed, spot fires land mostly near, and the flats throw embers at a quarter of the hills\' weight (FW8–FW11); these are illustrative. The Evacuation Time Study contains no fire modeling (E31). This is not a fire-behavior model.';
+export const SEVERITY_NOTE = 'Medium severity ("central" in the code and data files): its head spread rate is tuned to the City StoryMap\'s 1923 present-day repeat, the City\'s own scenario of about 5 h from the eastern edge to Shattuck in a 32 mph wind, not an observation of a fire (SOURCE_NOTES S11, FW15); low is half of it. Every rate is the rate in a 32 mph wind: a weaker wind slows the head and a stronger one speeds it, by Rothermel\'s wind factor on hill and wildland cells and by Hamada\'s urban factor on the built-up flats (FW2–FW4), the same at every severity (FW16). High severity runs faster for its first hour, fitted to the 1991 fire\'s structures in its first two hours and its run of more than a mile in 64 minutes, with medium\'s spot fires, and never spreads slower than medium; after the first hour it runs at medium\'s rate (Eric, 2026-11-24; FW6, FW17). The 1991 head then nearly stalled as the wind eased and firefighters arrived; the model includes neither, so high severity overshoots 1991\'s structures by 4 hours. The Camp Fire pace ("camp") has the same shape at twice high\'s first-hour rate, 90 m/min, fitted so the front crosses the hills at the Camp and Tubbs fires\' first-hour speed, 4.0–4.6 km/h (Eric, 2026-12-07; SOURCE_NOTES FP11–FP13); it is a pace to pick, outside the three severities every comparison counts, and the earthquake fires have none. The earthquake fires run high severity at twice medium\'s rate for the whole run instead, with no first-hour burst (FW24). Ember reach grows with wind speed, spot fires land mostly near, and the flats throw embers at a quarter of the hills\' weight (FW8–FW11); these are illustrative. The Evacuation Time Study contains no fire modeling (E31). This is not a fire-behavior model.';
 
 // The Evacuation Time Study's six scenarios (Table 6-5, p. 6-11; SOURCE_NOTES E11).
 // Residents are never reduced. commuterShare = households waiting for a returning commuter

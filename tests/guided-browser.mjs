@@ -74,16 +74,16 @@ for (const [di, name] of DEVICES.entries()) {
     check(t === (phone ? 'Expert view (best on a larger screen)' : 'Expert view'), `${name}: menu item "${t}"`); }
   await p.click('#g-info');
   await noScroll('at load'); await shot('01-map');
-  // Fire pace on the fire line: all three buttons and the ⓘ inside the screen; 1923 pace by default (GV21).
-  const pace = await p.evaluate(() => { const w = document.documentElement.clientWidth, bs = [...document.querySelectorAll('#g-pace button')];
-    return { inside: bs.every(b => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= w && r.width > 0; }), labels: bs.map(b => b.textContent).join('|'), on: document.querySelector('#g-pace [aria-pressed="true"]')?.textContent,
+  // Fire pace on the fire line: all four buttons (the Camp Fire pace since 2026-12-07, FP12) and the ⓘ inside the screen; 1923 pace by default (GV21).
+  const pace = await p.evaluate(() => { const w = document.documentElement.clientWidth, bs = [...document.querySelectorAll('#g-pace button')], lab = document.querySelector('#g-pace .g-pace-l').getBoundingClientRect();
+    return { inside: lab.left >= 0 && bs.every(b => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= w && r.width > 0; }), labels: bs.map(b => b.textContent).join('|'), on: document.querySelector('#g-pace [aria-pressed="true"]')?.textContent,
       line: Math.round(document.getElementById('g-fireline').getBoundingClientRect().height), map: Math.round(document.getElementById('map').getBoundingClientRect().height) }; });
-  check(pace.inside && pace.labels === 'Slower|1923 pace|1991 pace|ⓘ' && pace.on === '1923 pace', `${name}: fire pace control on the fire line, inside the screen, 1923 pace by default (fire line ${pace.line} px, map ${pace.map} px)`);
-  for (const [sev, word] of [['low', 'Slower'], ['central', '1923 pace'], ['high', '1991 pace']]) {
+  check(pace.inside && pace.labels === 'Slower|1923 pace|1991 pace|Camp Fire pace|ⓘ' && pace.on === '1923 pace', `${name}: fire pace control on the fire line, inside the screen, 1923 pace by default (fire line ${pace.line} px, map ${pace.map} px)`);
+  for (const [sev, word] of [['low', 'Slower'], ['central', '1923 pace'], ['high', '1991 pace'], ['camp', 'Camp Fire pace']]) {
     await p.click('[data-pace-explain]');
     if (sev !== 'central') await p.click(`#modal [data-pace-other="${sev}"]`);
     const t = await gxText();
-    check(new RegExp(`Fire pace: ${word}`).test(t) && /model rule/.test(t) && (sev !== 'central' || /S11/.test(t)) && (sev !== 'high' || /FV17/.test(t)) && (sev !== 'low' || /a slower case, not a floor/.test(t)), `${name}: ${word} has its own Explain this`);
+    check(new RegExp(`Fire pace: ${word}`).test(t) && /model rule/.test(t) && (sev !== 'central' || /S11/.test(t)) && (sev !== 'high' || /FV17/.test(t)) && (sev !== 'camp' || /FP11/.test(t)) && (sev !== 'low' || /a slower case, not a floor/.test(t)), `${name}: ${word} has its own Explain this`);
     await p.locator('#modal .close').click();
   }
 
@@ -226,7 +226,7 @@ for (const [di, name] of DEVICES.entries()) {
   const rtext = await p.locator('#g-panel').innerText();
   check(/Status quo ⓘ, median of 5 runs at 1923 pace/.test(rtext) && !/today's plan/i.test(rtext), `${name}: results say "Status quo", 5 runs at 1923 pace`);
   const plines = await p.locator('#g-panel .rc-p').allTextContents();
-  check(plines.length === 4 && plines.every(t => /^(Slower: .+ · 1991 pace: .+|The same at every fire pace)$/.test(t)), `${name}: each result gives the other paces' medians (${plines.join(' | ')})`);
+  check(plines.length === 4 && plines.every(t => /^(Slower: .+ · 1991 pace: .+ · Camp Fire pace: .+|The same at every fire pace)$/.test(t)), `${name}: each result gives the other paces' medians (${plines.join(' | ')})`);
   await p.click('#g-panel [data-sq]');
   const sqt = await gxText();
   check(/10 minutes after the fire starts/.test(sqt) && /no new roads or rules/.test(sqt) && /assumption/.test(sqt), `${name}: Status quo has its Explain this`);
