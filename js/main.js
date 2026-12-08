@@ -44,6 +44,9 @@ const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'modu
 
 // ---------- controls ----------
 for (const s of scenarios) $('scenario').add(new Option(s.name, s.id));
+// Expert view opens on Guided view's fire: the east-wind fire from Grizzly Peak, or the last fire picked (Eric, 2026-12-08;
+// the Preset menu lists the 1923 repeat first, which was the default when Expert view opened directly).
+if (scenarios.some(s => s.id === state.fire)) $('scenario').value = state.fire;
 for (const [k, v] of Object.entries(TIME_OF_DAY)) $('tod').add(new Option(v.label, k));
 for (const [k, v] of Object.entries(STREET_MODES)) $('street-mode').add(new Option(v, k));
 for (const n of data.names) $('street-names').append(new Option(titleCase(n)));
