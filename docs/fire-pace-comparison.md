@@ -1,6 +1,6 @@
 # The 1991 pace next to recent fires that burned into towns, and the Camp Fire pace
 
-Written 2026-12-07 after a reader wrote that the simulator's fire pace is out of date: "1991 is not a good model" given faster fires now (Jennifer Balch's finding that "the average maximum daily growth of wildfire area increased by two hundred and fifty per cent between 2001 and 2020" in the West). Sources are in SOURCE_NOTES FP1–FP13. On this comparison Eric added a faster pace the same day, the Camp Fire pace (see the end). The simulator is an educational comparison tool, not a prediction and not an official evacuation plan.
+Written 2026-12-07 after a reader wrote that the simulator's fire pace is out of date: "1991 is not a good model" given faster fires now (Jennifer Balch's finding that "the average maximum daily growth of wildfire area increased by two hundred and fifty per cent between 2001 and 2020" in the West). Sources are in SOURCE_NOTES FP1–FP13. On this comparison Eric added a faster pace the same day, the Camp Fire pace (see the end).
 
 ## Findings
 

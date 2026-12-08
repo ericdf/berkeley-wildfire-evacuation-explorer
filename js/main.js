@@ -279,6 +279,11 @@ function showScenario() {
   $('scenario-sources').innerHTML = sc.sources.map(s => `<li>${esc(s)}</li>`).join('') + (sc.calibration ? `<li><b>Calibration:</b> ${esc(sc.calibration)}</li>` : '') + `<li>Ignition: ${esc(sc.ignitionLabel)}; ${sc.windSchedule ? `wind ${sc.windSchedule.map(w => `from ${w.windFrom}° at ${w.windMph} mph from minute ${w.fromMin}`).join(', ')}` : `wind from ${sc.windFrom}° at ${sc.windMph} mph`}; runs ${sc.durationMin} min.</li>` + (sc.windSource ? `<li>Wind: ${esc(sc.windSource)}.</li>` : '');
   $('tod').value = sc.timeOfDay; todNote();
   $('scrub').max = sc.durationMin;
+  // The Camp Fire pace is for the wildfires only (SOURCE_NOTES FP12, FP13): the earthquake fires have their own paces, and
+  // quakePace would run it as high severity. A Camp Fire choice carried over from a wildfire falls back to medium, as Guided view's does.
+  const campOpt = $('severity').querySelector('option[value="camp"]'), quake = sc.kind === 'earthquake';
+  campOpt.disabled = campOpt.hidden = quake;
+  if (quake && $('severity').value === 'camp') $('severity').value = 'central';
   syncFamilies(); // the starting points shown on the map belong to this fire
 }
 $('scenario').onchange = () => { showScenario(); newRun(); };
